@@ -12,6 +12,9 @@ makedocs(;
     ),
     pages = [
         "Home" => "index.md",
+        "Tutorials" => [
+            "SPC: The Shared Analysis Layer" => "tutorials/01_spc_analysis_toolkit.md",
+        ],
         "API Reference" => [
             "Types" => "api/types.md",
             "State Domains & Blocks" => "api/state_blocks.md",

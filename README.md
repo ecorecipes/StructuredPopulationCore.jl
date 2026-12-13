@@ -12,12 +12,28 @@ Shared abstractions for structured population modeling in Julia. This package pr
 
 ## Installation
 
-This package is not yet registered in the Julia General registry. Install directly from GitHub:
+Install `StructuredPopulationCore` (hosted in the `ProjectionModels.jl` repository) via [EcorecipesRegistry](https://github.com/ecorecipes/EcorecipesRegistry):
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/ecorecipes/ProjectionModels.jl")   # the package StructuredPopulationCore
+Pkg.Registry.add(url="https://github.com/ecorecipes/EcorecipesRegistry.git")
+Pkg.add("StructuredPopulationCore")
 ```
+
+Or install directly from GitHub:
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/ecorecipes/ProjectionModels.jl")   # installs StructuredPopulationCore
+```
+
+## Vignettes
+
+| # | Vignette | Description |
+|---|----------|-------------|
+| 1 | [SPC: The Shared Analysis Layer](https://github.com/ecorecipes/ProjectionModels.jl/blob/main/vignettes/01_spc_analysis_toolkit/01_spc_analysis_toolkit.md) | Unified `StructuredPopulationCore` dispatch across MPM, IPM, and raw matrices |
+
+To run the vignette from a local clone, activate the `vignettes/` environment (`julia --project=vignettes -e 'using Pkg; Pkg.instantiate()'`).
 
 ## Related
 
