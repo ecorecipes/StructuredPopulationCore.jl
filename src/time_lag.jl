@@ -182,11 +182,12 @@ function net_repro_rate_lagged(P::AbstractMatrix, F::AbstractMatrix)
     F_aug[1:m, (m + 1):n] .= F
 
     ImU = Matrix{Float64}(I, n, n) .- U_aug
-    d = det(ImU)
-    abs(d) < 1.0e-15 && return Inf
+    F_lu = lu(ImU; check = false)
+    issuccess(F_lu) || return Inf
+    tol = eps(Float64) * n * opnorm(ImU, Inf)
+    minimum(abs, diag(F_lu.U)) <= tol && return Inf
 
-    N_aug = inv(ImU)
-    R0_mat = F_aug * N_aug
+    R0_mat = F_aug / F_lu
     vals = eigvals(R0_mat)
     return maximum(abs.(vals))
 end
@@ -234,11 +235,12 @@ function net_repro_rate_lagged(
     end
 
     ImU = Matrix{Float64}(I, n, n) .- U_aug
-    d = det(ImU)
-    abs(d) < 1.0e-15 && return Inf
+    F_lu = lu(ImU; check = false)
+    issuccess(F_lu) || return Inf
+    tol = eps(Float64) * n * opnorm(ImU, Inf)
+    minimum(abs, diag(F_lu.U)) <= tol && return Inf
 
-    N_aug = inv(ImU)
-    R0_mat = F_aug * N_aug
+    R0_mat = F_aug / F_lu
     vals = eigvals(R0_mat)
     return maximum(abs.(vals))
 end

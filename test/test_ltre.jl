@@ -107,6 +107,24 @@ using Random
         @test result_a.cont_mean == result_b.cont_mean
     end
 
+    @testset "SNA-LTRE elasticity factor-of-2 accuracy (ProjectionModels-002)" begin
+        rng = Random.Xoshiro(2026)
+        base_treat = [0.2 0.0 2.5; 0.65 0.35 0.0; 0.0 0.55 0.7]
+        base_ref = [0.4 0.0 1.2; 0.45 0.5 0.0; 0.0 0.35 0.85]
+        treat_mats = [base_treat .* exp.(0.35 .* randn(rng, 3, 3)) for _ in 1:30]
+        ref_mats = [base_ref .* exp.(0.35 .* randn(rng, 3, 3)) for _ in 1:30]
+        res = sna_ltre(treat_mats, ref_mats)
+        total_cont = sum(res.cont_mean) + sum(res.cont_elasticity) + sum(res.cont_cv) + sum(res.cont_correlation)
+        @test isapprox(total_cont, res.delta_r; rtol = 0.05)
+
+        # Direct check on variance term change: Δ(-0.5 e' τ e) ≈ sum(cont_elas + cont_cv + cont_corr)
+        λ_t = lambda(sum(treat_mats) ./ length(treat_mats))
+        λ_r = lambda(sum(ref_mats) ./ length(ref_mats))
+        true_var_change = (res.r_treatment - log(λ_t)) - (res.r_reference - log(λ_r))
+        approx_var_change = sum(res.cont_elasticity) + sum(res.cont_cv) + sum(res.cont_correlation)
+        @test isapprox(approx_var_change, true_var_change; rtol = 0.08)
+    end
+
     @testset "G-matrix" begin
         G2 = gmatrix(2)
         @test size(G2) == (4, 4)

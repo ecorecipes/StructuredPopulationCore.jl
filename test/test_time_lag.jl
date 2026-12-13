@@ -139,6 +139,29 @@
         tl = TimeLagStructure(1)
         R0_multi = net_repro_rate_lagged([P, F], tl)
         @test R0_multi ≈ R0 atol = 1.0e-10
+
+        # Well-conditioned 20-stage high-stasis matrix where det(I - U) = 1e-20 < 1e-15 (ProjectionModels-003)
+        m20 = 20
+        P20 = zeros(m20, m20)
+        for i in 1:m20
+            P20[i, i] = 0.9
+            if i < m20
+                P20[i + 1, i] = 0.05
+            end
+        end
+        F20 = zeros(m20, m20)
+        F20[1, m20] = 3.0
+        @test abs(det(I - P20)) < 1.0e-19
+        R0_20 = net_repro_rate_lagged(P20, F20)
+        @test isfinite(R0_20)
+        @test R0_20 ≈ 3.0 * (0.05 / 0.1)^19 / 0.1 rtol = 1.0e-10
+        @test net_repro_rate_lagged([P20, F20], TimeLagStructure(1)) ≈ R0_20 rtol = 1.0e-10
+
+        # Genuinely singular (I - P) still returns Inf
+        P_sing = [1.0 0.0; 0.0 0.5]
+        F_sing = [0.0 1.0; 0.0 0.0]
+        @test isinf(net_repro_rate_lagged(P_sing, F_sing))
+        @test isinf(net_repro_rate_lagged([P_sing, F_sing], TimeLagStructure(1)))
     end
 
     @testset "generation_time_lagged" begin

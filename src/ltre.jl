@@ -369,7 +369,7 @@ function sna_ltre(
 
     # --- Component 2: Elasticity contributions ---
     elas_diff = elas_treat .- elas_ref
-    # Contribution from elasticity shift: -½ Σᵢⱼ Δeᵢⱼ × Σₖₗ mid_eₖₗ × mid_τᵢⱼₖₗ
+    # Contribution from elasticity shift: Δ(-½ eᵀ τ e) wrt e is -Δeᵀ τ e
     cont_elasticity = zeros(T, n, n)
     for j in 1:n, i in 1:n
         ij = (j - 1) * n + i
@@ -378,7 +378,7 @@ function sna_ltre(
             kl = (l - 1) * n + k
             sum_cov += mid_elas[k, l] * mid_cov[ij, kl]
         end
-        cont_elasticity[i, j] = -0.5 * elas_diff[i, j] * sum_cov
+        cont_elasticity[i, j] = -elas_diff[i, j] * sum_cov
     end
 
     # --- Component 3: CV (temporal variation) contributions ---
