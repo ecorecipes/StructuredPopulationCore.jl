@@ -14,19 +14,21 @@ grows quickly for the larger state spaces common in IPM/PSPM discretizations.
 function _all_positive_power(M::AbstractMatrix, power::Integer)
     power >= 1 || throw(ArgumentError("power must be positive, got $power"))
     n = size(M, 1)
-    result = Matrix{Float64}(I, n, n)
-    base = M
+    # Use Boolean reachability matrix multiplication to avoid Float64 underflow/overflow
+    # when Wielandt's bound n^2 - 2n + 2 is large (e.g. n = 100 => power = 9,802).
+    result = Matrix{Bool}(I, n, n)
+    base = Matrix{Bool}(M .> 0)
     p = power
     while p > 0
         if isodd(p)
-            result = result * base
+            result = (Int.(result) * Int.(base)) .> 0
         end
         p >>= 1
         if p > 0
-            base = base * base
+            base = (Int.(base) * Int.(base)) .> 0
         end
     end
-    return all(result .> 0)
+    return all(result)
 end
 
 """
