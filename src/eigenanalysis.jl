@@ -21,12 +21,17 @@ back to [`eigenanalysis_full`](@ref) (a dense `LinearAlgebra.eigen` call)
 so the result is always correct, at the cost of the fast path's typical
 performance advantage only in that (uncommon) case.
 """
-function eigenanalysis_power(A::AbstractMatrix; maxiter = 2000, tol = 1.0e-12)
+function eigenanalysis_power(
+        A::AbstractMatrix;
+        maxiter = 2000,
+        tol = 1.0e-12,
+        rng::AbstractRNG = Random.default_rng()
+    )
     n = size(A, 1)
     Te = float(eltype(A))
 
     # Right eigenvector (stable distribution) via power iteration
-    w = rand(Te, n) .+ one(Te)
+    w = rand(rng, Te, n) .+ one(Te)
     w ./= norm(w, 1)
     w_new = similar(w)
 
@@ -63,7 +68,7 @@ function eigenanalysis_power(A::AbstractMatrix; maxiter = 2000, tol = 1.0e-12)
 
     # Left eigenvector (reproductive value) via power iteration on A'
     At = transpose(A)
-    v = rand(Te, n) .+ one(Te)
+    v = rand(rng, Te, n) .+ one(Te)
     v ./= norm(v, 1)
     v_new = similar(v)
 
@@ -104,6 +109,11 @@ Full eigendecomposition using LinearAlgebra.eigen. Returns a named tuple
 so that `dot(v, w) = 1`.
 """
 function eigenanalysis_full(A::AbstractMatrix)
+    T = eltype(A)
+    if !(T <: LinearAlgebra.BlasFloat) && T <: Real
+        λ, w, v = EcologicalInterfaces.perron_eigenvectors(A)
+        return (lambda = λ, stable_dist = w, repro_value = v)
+    end
     F = eigen(A)
     # Find dominant eigenvalue (largest real part)
     idx = argmax(real.(F.values))

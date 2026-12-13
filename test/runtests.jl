@@ -147,6 +147,7 @@ using LinearAlgebra
     include("test_coupled_systems.jl")
     include("test_coupled_stepping.jl")
     include("test_b5_features.jl")
+    include("test_phase4_shared_numerics.jl")
     include("test_aqua.jl")
     include("test_jet.jl")
 end

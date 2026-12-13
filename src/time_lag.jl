@@ -164,37 +164,43 @@ Uses the augmented fundamental matrix approach (Kuss et al. 2008):
 
 Returns `Inf` if the fundamental matrix is singular.
 """
-function net_repro_rate_lagged(P::AbstractMatrix, F::AbstractMatrix)
+function net_repro_rate_lagged(
+        P::AbstractMatrix{TP},
+        F::AbstractMatrix{TF};
+        check::Bool = true
+    ) where {TP <: Real, TF <: Real}
     m = size(P, 1)
     size(P) == (m, m) || throw(DimensionMismatch("P must be square"))
     size(F) == (m, m) || throw(DimensionMismatch("F must be same size as P"))
+    check && _validate_r0_inputs(P, F)
 
+    T = float(promote_type(TP, TF))
     n = 2 * m
     # U_aug = [[P, 0], [I, 0]]
-    U_aug = zeros(Float64, n, n)
+    U_aug = zeros(T, n, n)
     U_aug[1:m, 1:m] .= P
     for i in 1:m
-        U_aug[m + i, i] = 1.0
+        U_aug[m + i, i] = one(T)
     end
 
     # F_aug = [[0, F], [0, 0]]
-    F_aug = zeros(Float64, n, n)
+    F_aug = zeros(T, n, n)
     F_aug[1:m, (m + 1):n] .= F
 
-    ImU = Matrix{Float64}(I, n, n) .- U_aug
+    ImU = Matrix{T}(I, n, n) .- U_aug
     F_lu = lu(ImU; check = false)
-    issuccess(F_lu) || return Inf
+    issuccess(F_lu) || return T(Inf)
     tol = eps(Float64) * n * opnorm(ImU, Inf)
-    minimum(abs, diag(F_lu.U)) <= tol && return Inf
+    minimum(abs, diag(F_lu.U)) <= tol && return T(Inf)
 
-    R0_mat = F_aug / F_lu
-    vals = eigvals(R0_mat)
-    return maximum(abs.(vals))
+    N_aug = Matrix{T}(inv(F_lu))
+    R0_mat = F_aug * N_aug
+    return EcologicalInterfaces.dominant_eigenvalue(R0_mat)
 end
 
 """
     net_repro_rate_lagged(lag_kernels::AbstractVector{<:AbstractMatrix},
-                          lag_structure::TimeLagStructure)
+                          lag_structure::TimeLagStructure; check = true)
 
 Generalized R0 for multi-lag models. Decomposes the augmented matrix into
 survival (U_aug) and fecundity (F_aug) parts, then computes R0 via
@@ -204,45 +210,50 @@ the fundamental matrix.
 and `lag_kernels[2:end]` as fecundity kernels at each lag.
 """
 function net_repro_rate_lagged(
-        lag_kernels::AbstractVector{<:AbstractMatrix},
-        lag_structure::TimeLagStructure
-    )
+        lag_kernels::AbstractVector{<:AbstractMatrix{S}},
+        lag_structure::TimeLagStructure;
+        check::Bool = true
+    ) where {S <: Real}
     L = lag_structure.max_lag
     length(lag_kernels) == L + 1 ||
         throw(ArgumentError("Expected $(L + 1) lag kernels, got $(length(lag_kernels))"))
     m = size(lag_kernels[1], 1)
+    if check
+        for k in 2:(L + 1)
+            _validate_r0_inputs(lag_kernels[1], lag_kernels[k])
+        end
+    end
+
+    T = float(S)
     n = (L + 1) * m
 
     # U_aug: survival/transition component
-    # Top-left block = lag_kernels[1] (immediate survival)
-    # Sub-diagonal = I (history shifts)
-    # All fecundity blocks zero
-    U_aug = zeros(Float64, n, n)
+    U_aug = zeros(T, n, n)
     U_aug[1:m, 1:m] .= lag_kernels[1]
     for k in 0:(L - 1)
         rows = ((k + 1) * m + 1):((k + 2) * m)
         cols = (k * m + 1):((k + 1) * m)
         for i in 1:m
-            U_aug[rows[i], cols[i]] = 1.0
+            U_aug[rows[i], cols[i]] = one(T)
         end
     end
 
     # F_aug: fecundity components (lag_kernels[2:end])
-    F_aug = zeros(Float64, n, n)
+    F_aug = zeros(T, n, n)
     for k in 1:L
         cols = (k * m + 1):((k + 1) * m)
         F_aug[1:m, cols] .= lag_kernels[k + 1]
     end
 
-    ImU = Matrix{Float64}(I, n, n) .- U_aug
+    ImU = Matrix{T}(I, n, n) .- U_aug
     F_lu = lu(ImU; check = false)
-    issuccess(F_lu) || return Inf
+    issuccess(F_lu) || return T(Inf)
     tol = eps(Float64) * n * opnorm(ImU, Inf)
-    minimum(abs, diag(F_lu.U)) <= tol && return Inf
+    minimum(abs, diag(F_lu.U)) <= tol && return T(Inf)
 
-    R0_mat = F_aug / F_lu
-    vals = eigvals(R0_mat)
-    return maximum(abs.(vals))
+    N_aug = Matrix{T}(inv(F_lu))
+    R0_mat = F_aug * N_aug
+    return EcologicalInterfaces.dominant_eigenvalue(R0_mat)
 end
 
 """

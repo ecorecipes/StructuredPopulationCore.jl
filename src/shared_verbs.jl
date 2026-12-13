@@ -71,38 +71,51 @@ Net reproductive rate ``R_0``: expected lifetime reproductive output per individ
 
 Model packages extend `net_repro_rate` for their own model and kernel types.
 """
+function _validate_r0_inputs(matU::AbstractMatrix, matR::AbstractMatrix; tol::Real = 1.0e-12)
+    minimum(matU) >= -tol ||
+        throw(ArgumentError("matU must be entrywise nonnegative, got minimum $(minimum(matU))"))
+    minimum(matR) >= -tol ||
+        throw(ArgumentError("matR must be entrywise nonnegative, got minimum $(minimum(matR))"))
+    max_col = maximum(sum(matU; dims = 1))
+    max_col <= 1 + tol ||
+        throw(ArgumentError("matU must be substochastic (column sums <= 1), got max column sum $max_col"))
+    return nothing
+end
+
 function net_repro_rate(
         matU::AbstractMatrix, matR::AbstractMatrix; start::Int = 1,
         method::Symbol = :fundamental, xmax::Int = 1000,
-        lx_crit::Real = 0.01
+        lx_crit::Real = 0.01, check::Bool = true
     )
     n = size(matU, 1)
     size(matU, 2) == n || throw(DimensionMismatch("matU must be square"))
     size(matR) == (n, n) ||
         throw(DimensionMismatch("matR $(size(matR)) must match matU ($n, $n)"))
     1 <= start <= n || throw(ArgumentError("start ($start) must be between 1 and $n"))
+    check && _validate_r0_inputs(matU, matR)
 
+    T = float(promote_type(eltype(matU), eltype(matR)))
     if method == :fundamental
-        Uf = Matrix{Float64}(matU)
-        Rf = Matrix{Float64}(matR)
-        ImU = Matrix{Float64}(I, n, n) - Uf
+        Uf = Matrix{T}(matU)
+        Rf = Matrix{T}(matR)
+        ImU = Matrix{T}(I, n, n) - Uf
         F_lu = lu(ImU; check = false)
-        issuccess(F_lu) || return Inf
-        N = inv(F_lu)
-        all(isfinite, N) || return Inf
+        issuccess(F_lu) || return T(Inf)
+        N = Matrix{T}(inv(F_lu))
+        all(isfinite, N) || return T(Inf)
         R0_mat = Rf * N
-        all(isfinite, R0_mat) || return NaN
-        return maximum(abs, eigvals(R0_mat))
+        all(isfinite, R0_mat) || return T(NaN)
+        return EcologicalInterfaces.dominant_eigenvalue(R0_mat)
     elseif method == :generation
         xmax >= 0 || throw(ArgumentError("xmax ($xmax) must be non-negative"))
         lx_crit >= 0 || throw(ArgumentError("lx_crit ($lx_crit) must be non-negative"))
-        Uf = Matrix{Float64}(matU)
-        Rf = Matrix{Float64}(matR)
-        n_vec = zeros(Float64, n)
-        n_vec[start] = 1.0
+        Uf = Matrix{T}(matU)
+        Rf = Matrix{T}(matR)
+        n_vec = zeros(T, n)
+        n_vec[start] = one(T)
         tmp = similar(n_vec)
         r_vec = similar(n_vec)
-        r0 = 0.0
+        r0 = zero(T)
         # Age 0 reproduction (lx = 1.0)
         mul!(r_vec, Rf, n_vec)
         r0 += sum(r_vec)

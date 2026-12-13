@@ -10,8 +10,7 @@ Analysis functions operating on matrices and AbstractProjectionSolution.
 Dominant eigenvalue of projection matrix A.
 """
 function lambda(A::AbstractMatrix)
-    F = eigen(A)
-    return maximum(real.(F.values))
+    return EcologicalInterfaces.dominant_eigenvalue(A)
 end
 
 """
@@ -34,19 +33,8 @@ function reproductive_value(A::AbstractMatrix)
     return ea.repro_value
 end
 
-"""
-    sensitivity(A::AbstractMatrix)
-
-Sensitivity matrix: S[i,j] = v[i] * w[j] / dot(v, w)
-where v = reproductive value, w = stable distribution.
-With dot(v,w)=1 normalization, this simplifies to v * w'.
-"""
-function sensitivity(A::AbstractMatrix)
-    ea = eigenanalysis_full(A)
-    v = ea.repro_value
-    w = ea.stable_dist
-    return v * w'
-end
+# `sensitivity(A::AbstractMatrix)` is owned and implemented by `EcologicalInterfaces`
+# via `perron_eigenvectors(A)` (`v * transpose(w)`), avoiding type piracy.
 
 """
     elasticity(A::AbstractMatrix)
