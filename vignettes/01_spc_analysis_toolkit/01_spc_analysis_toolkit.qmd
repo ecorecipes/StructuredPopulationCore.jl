@@ -17,7 +17,7 @@ execute:
   warning: false
 engine: julia
 julia:
-  exeflags: ["--project=/Users/username/Projects/ipm/integration_test/unified"]
+  exeflags: ["--project=.."]
 ---
 
 ## Introduction
