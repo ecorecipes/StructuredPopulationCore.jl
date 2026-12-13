@@ -105,6 +105,33 @@ using Random
         @test result_a.lambda_s_treatment == result_b.lambda_s_treatment
         @test result_a.lambda_s_reference == result_b.lambda_s_reference
         @test result_a.cont_mean == result_b.cont_mean
+
+        # Regression tests for ProjectionModels-001:
+        # 1. Deterministic limit (σ = 0): stochastic sensitivities equal exact d log(λ)/da
+        res_det = stochastic_ltre([A2, A2], [A1, A1]; times = 2000, burn_in = 500, rng = Random.Xoshiro(7))
+        expected_sens = 0.5 .* (sensitivity(A2) ./ lambda(A2) .+ sensitivity(A1) ./ lambda(A1))
+        @test res_det.cont_mean ≈ (A2 .- A1) .* expected_sens atol = 1.0e-12
+        @test all(iszero, res_det.cont_sd)
+        @test isapprox(res_det.lambda_s_treatment, lambda(A2); atol = 1.0e-12)
+        @test isapprox(res_det.lambda_s_reference, lambda(A1); atol = 1.0e-12)
+        @test isapprox(sum(res_det.cont_mean), log(lambda(A2)) - log(lambda(A1)); atol = 0.01)
+
+        # 2. Stochastic accuracy & seed-to-seed stability (no Monte Carlo noise blowup)
+        A4 = [0.0 0.0 5.5; 0.7 0.0 0.0; 0.0 0.65 0.22]
+        runs = [
+            stochastic_ltre([A1, A2], [A3, A4]; times = 10000, burn_in = 2000, rng = Random.Xoshiro(s))
+            for s in 1:5
+        ]
+        for r in runs
+            Δr = log(r.lambda_s_treatment) - log(r.lambda_s_reference)
+            tot = sum(r.cont_mean) + sum(r.cont_sd)
+            @test isapprox(tot, Δr; atol = 0.02)
+        end
+        # Spread of total mean and SD contributions across seeds is tiny (not ~69)
+        mean_sums = [sum(r.cont_mean) for r in runs]
+        sd_sums = [sum(r.cont_sd) for r in runs]
+        @test maximum(mean_sums) - minimum(mean_sums) < 0.02
+        @test maximum(sd_sums) - minimum(sd_sums) < 0.02
     end
 
     @testset "G-matrix" begin

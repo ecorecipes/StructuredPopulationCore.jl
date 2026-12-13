@@ -279,29 +279,23 @@ function stochastic_ltre(
     mean_diff = mean_treat .- mean_ref
     sd_diff = sd_treat .- sd_ref
 
-    # Midpoint matrices for sensitivity evaluation
-    mid_mean = (mean_treat .+ mean_ref) ./ 2
-    mid_sd = (sd_treat .+ sd_ref) ./ 2
-
-    # Stochastic sensitivities via simulation
-    sens_mean, sens_sd = _stochastic_sensitivities(
-        mid_mean, mid_sd, n;
+    # Midpoint analytic stochastic sensitivities (Tuljapurkar / Caswell 2005; Davison et al. 2010)
+    # evaluated on the observed treatment and reference matrix sets and averaged.
+    sens_mean_treat, sens_sd_treat, λs_treat = _analytic_stochastic_sensitivities(
+        treatment_mats, mean_treat, sd_treat;
         times = times, burn_in = burn_in, rng = rng
     )
+    sens_mean_ref, sens_sd_ref, λs_ref = _analytic_stochastic_sensitivities(
+        reference_mats, mean_ref, sd_ref;
+        times = times, burn_in = burn_in, rng = rng
+    )
+
+    sens_mean = (sens_mean_treat .+ sens_mean_ref) ./ 2
+    sens_sd = (sens_sd_treat .+ sens_sd_ref) ./ 2
 
     # Contributions
     cont_mean = mean_diff .* sens_mean
     cont_sd = sd_diff .* sens_sd
-
-    # Stochastic growth rates
-    λs_treat = _simulate_stochastic_lambda(
-        treatment_mats; times = times, burn_in = burn_in,
-        rng = rng
-    )
-    λs_ref = _simulate_stochastic_lambda(
-        reference_mats; times = times, burn_in = burn_in,
-        rng = rng
-    )
 
     return StochasticLTREResult{T}(cont_mean, cont_sd, mean_diff, sd_diff, λs_treat, λs_ref)
 end
@@ -511,64 +505,112 @@ function _simulate_stochastic_lambda(
     return isempty(valid) ? -Inf : exp(mean(valid))
 end
 
-"""Compute stochastic sensitivities to mean and SD via numerical perturbation."""
-function _stochastic_sensitivities(
-        mid_mean::AbstractMatrix, mid_sd::AbstractMatrix,
-        n::Int; times::Int = 10000, burn_in::Int = 3000,
-        pert::Float64 = 1.0e-4,
+"""
+Compute analytic stochastic sensitivities of log(λ_s) to element means and SDs
+on an observed matrix set via Tuljapurkar / Caswell (2005) forward-backward
+iteration (Davison et al. 2010). Returns `(sens_mean, sens_sd, λ_s)`.
+"""
+function _analytic_stochastic_sensitivities(
+        mats::AbstractVector{<:AbstractMatrix},
+        mean_mat::AbstractMatrix,
+        sd_mat::AbstractMatrix;
+        times::Int = 10000, burn_in::Int = 3000,
         rng::AbstractRNG = Random.default_rng()
     )
+    n = size(mean_mat, 1)
+    k = length(mats)
     T = Float64
 
-    # Generate matrices from mid_mean + Normal(0, mid_sd) for baseline
-    function generate_mats(μ, σ; n_env = 50)
-        mats = Matrix{T}[]
-        for _ in 1:n_env
-            m = μ .+ σ .* randn(rng, T, size(μ)...)
-            m = max.(m, zero(T))  # keep non-negative
-            push!(mats, m)
-        end
-        return mats
+    # Deterministic limit (σ = 0): exact analytic d log(λ) / d a_ij = s_ij / λ, d log(λ) / d σ_ij = 0
+    if k == 1 || all(iszero, sd_mat)
+        λ_det = Float64(lambda(mean_mat))
+        sens_det = Float64.(sensitivity(mean_mat)) ./ λ_det
+        return sens_det, zeros(T, n, n), λ_det
     end
 
-    base_mats = generate_mats(mid_mean, mid_sd)
-    base_λs = _simulate_stochastic_lambda(base_mats; times = times, burn_in = burn_in, rng = rng)
-    base_r = log(max(base_λs, eps(T)))
+    # Standardized anomalies z_ij(m) = (A_ij^(m) - μ_ij) / σ_ij matching _elementwise_sd
+    Z = [zeros(T, n, n) for _ in 1:k]
+    for m in 1:k, j in 1:n, i in 1:n
+        if sd_mat[i, j] > zero(T)
+            Z[m][i, j] = (Float64(mats[m][i, j]) - Float64(mean_mat[i, j])) / Float64(sd_mat[i, j])
+        end
+    end
 
+    eff_steps = max(times - burn_in, 1)
+    tail = min(max(burn_in, 50), max(50, div(eff_steps, 2)))
+    total_steps = times + tail
+
+    env_idx = Vector{Int}(undef, total_steps)
+    for t in 1:total_steps
+        env_idx[t] = rand(rng, 1:k)
+    end
+
+    # Forward pass: normalized stage distributions u(t) and step growth factors
+    U = Matrix{T}(undef, n, total_steps)
+    u = fill(1.0 / n, n)
+    log_r = Vector{T}(undef, total_steps)
+    u_next = Vector{T}(undef, n)
+
+    for t in 1:total_steps
+        U[:, t] .= u
+        mul!(u_next, mats[env_idx[t]], u)
+        nt = sum(u_next)
+        if nt > zero(T) && isfinite(nt)
+            log_r[t] = log(nt)
+            u .= u_next ./ nt
+        else
+            log_r[t] = -Inf
+            fill!(u, 1.0 / n)
+        end
+    end
+
+    valid_r = filter(isfinite, @view log_r[(burn_in + 1):times])
+    λs = isempty(valid_r) ? 0.0 : exp(mean(valid_r))
+
+    # Backward pass: normalized reproductive values v(t+1) and analytic sensitivities
     sens_mean = zeros(T, n, n)
     sens_sd = zeros(T, n, n)
+    v = fill(1.0 / n, n)
+    v_prev = Vector{T}(undef, n)
+    Au = Vector{T}(undef, n)
+    valid_count = 0
 
-    for j in 1:n, i in 1:n
-        # Sensitivity to mean
-        μ_pert = copy(mid_mean)
-        μ_pert[i, j] += pert
-        pert_mats = generate_mats(μ_pert, mid_sd)
-        pert_r = log(
-            max(
-                _simulate_stochastic_lambda(
-                    pert_mats; times = times,
-                    burn_in = burn_in, rng = rng
-                ), eps(T)
-            )
-        )
-        sens_mean[i, j] = (pert_r - base_r) / pert
-
-        # Sensitivity to SD
-        σ_pert = copy(mid_sd)
-        σ_pert[i, j] += pert
-        pert_mats = generate_mats(mid_mean, σ_pert)
-        pert_r = log(
-            max(
-                _simulate_stochastic_lambda(
-                    pert_mats; times = times,
-                    burn_in = burn_in, rng = rng
-                ), eps(T)
-            )
-        )
-        sens_sd[i, j] = (pert_r - base_r) / pert
+    for t in total_steps:-1:(burn_in + 1)
+        idx = env_idx[t]
+        A = mats[idx]
+        if t <= times
+            u_t = @view U[:, t]
+            mul!(Au, A, u_t)
+            denom = dot(v, Au)
+            if denom > zero(T) && isfinite(denom)
+                inv_denom = 1.0 / denom
+                Zm = Z[idx]
+                for j in 1:n
+                    uj_inv = u_t[j] * inv_denom
+                    for i in 1:n
+                        c = v[i] * uj_inv
+                        sens_mean[i, j] += c
+                        sens_sd[i, j] += c * Zm[i, j]
+                    end
+                end
+                valid_count += 1
+            end
+        end
+        mul!(v_prev, transpose(A), v)
+        vs = sum(v_prev)
+        if vs > zero(T) && isfinite(vs)
+            v .= v_prev ./ vs
+        else
+            fill!(v, 1.0 / n)
+        end
     end
 
-    return sens_mean, sens_sd
+    if valid_count > 0
+        sens_mean ./= valid_count
+        sens_sd ./= valid_count
+    end
+
+    return sens_mean, sens_sd, λs
 end
 
 # --- Classical Random-Design LTRE ---
