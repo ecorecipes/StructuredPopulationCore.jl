@@ -8,10 +8,13 @@ makedocs(;
     sitename = "StructuredPopulationCore.jl",
     format = Documenter.HTML(;
         prettyurls = get(ENV, "CI", "false") == "true",
-        canonical = "https://ecorecipes.github.io/ProjectionModels.jl"
+        canonical = "https://ecorecipes.github.io/StructuredPopulationCore.jl"
     ),
     pages = [
         "Home" => "index.md",
+        "Tutorials" => [
+            "SPC: The Shared Analysis Layer" => "tutorials/01_spc_analysis_toolkit.md",
+        ],
         "API Reference" => [
             "Types" => "api/types.md",
             "State Domains & Blocks" => "api/state_blocks.md",
@@ -26,5 +29,5 @@ makedocs(;
 )
 
 deploydocs(;
-    repo = "github.com/ecorecipes/ProjectionModels.jl.git"
+    repo = "github.com/ecorecipes/StructuredPopulationCore.jl.git"
 )

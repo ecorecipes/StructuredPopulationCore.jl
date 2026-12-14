@@ -17,7 +17,7 @@ execute:
   warning: false
 engine: julia
 julia:
-  exeflags: ["--project=/Users/username/Projects/ipm/integration_test/unified"]
+  exeflags: ["--project=.."]
 ---
 
 ## Introduction
@@ -36,6 +36,12 @@ entirely.
 
 This vignette demonstrates this **dispatch uniformity** by analysing the same
 biological system through three different representations.
+
+To run this vignette from a clone of `StructuredPopulationCore.jl`, activate and
+instantiate the `vignettes/` environment
+(`julia --project=vignettes -e 'using Pkg; Pkg.instantiate()'`), or install
+the three packages from `EcorecipesRegistry`
+(`Pkg.Registry.add(url="https://github.com/ecorecipes/EcorecipesRegistry.git"); Pkg.add(["StructuredPopulationCore", "MatrixProjectionModels", "IntegralProjectionModels"])`).
 
 ```{julia}
 using StructuredPopulationCore
