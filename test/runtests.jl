@@ -121,6 +121,14 @@ using LinearAlgebra
         # Periodic (imprimitive): permutation matrix
         P = [0.0 1.0; 1.0 0.0]
         @test is_primitive(P) == false
+        @test isapprox(damping_ratio(P), 1.0; atol = 1.0e-12)
+        # ProjectionModels-004: large IPM-sized primitive matrices must not underflow/overflow
+        n_ipm = 100
+        K_small = fill(0.005, n_ipm, n_ipm)  # λ = 0.5, 0.5^9802 == 0.0 in Float64
+        @test is_primitive(K_small) == true
+        @test is_irreducible(K_small) == true
+        K_big = fill(0.02, n_ipm, n_ipm)     # λ = 2.0, 2.0^9802 == Inf in Float64
+        @test is_primitive(K_big) == true
     end
 
     @testset "is_ergodic" begin
@@ -147,6 +155,7 @@ using LinearAlgebra
     include("test_coupled_systems.jl")
     include("test_coupled_stepping.jl")
     include("test_b5_features.jl")
+    include("test_phase4_shared_numerics.jl")
     include("test_aqua.jl")
     include("test_jet.jl")
 end

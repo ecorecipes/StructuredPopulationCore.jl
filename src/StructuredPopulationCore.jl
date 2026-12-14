@@ -4,6 +4,7 @@ using LinearAlgebra
 using Statistics
 using Random
 using EcologicalInterfaces: EcologicalInterfaces
+import EcologicalInterfaces: marginal, sensitivity
 
 # Types and traits
 include("types.jl")
