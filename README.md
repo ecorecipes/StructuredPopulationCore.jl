@@ -5,10 +5,17 @@ Shared abstractions for structured population modeling in Julia. This package pr
 ## Features
 
 - **Eigenanalysis**: `lambda`, `stable_distribution`, `reproductive_value`, `sensitivity`, `elasticity`, `damping_ratio`
+- **Transient dynamics**: `first_step_amplification`, `attenuation_envelope`, `upper_inertia`, `lower_inertia`, `transient_summary`
+- **LTRE decompositions**: `ltre`, `exact_ltre`, `stochastic_ltre`, `sna_ltre`, `ltre_random`
+- **State domains & kernel–matrix operations**: `ContinuousDomain`, `DiscreteDomain`, `ProductDomain`, `marginal`, `coarsen`, `stratify`, `left_kan_extension`, `right_kan_extension`
 - **Matrix properties**: `is_irreducible`, `is_primitive`, `is_ergodic`
-- **Time-lag support**: `TimeLagStructure`, `expand_lag_matrix`, `extract_lag_components`
-- **Stochastic growth**: `stochastic_growth_rate`, `mean_kernel`
+- **Time-lag & fundamental-matrix support**: `net_repro_rate`, `TimeLagStructure`, `expand_lag_matrix`, `net_repro_rate_lagged`, `generation_time_lagged`
+- **Stochastic growth & demographic stochasticity**: `stochastic_growth_rate`, `mean_kernel`, `MarkovEnvironment`, `gillespie`, `demographic_moments`, `extinction_pgf`
 - **Shared type hierarchy**: `DensityIndependent`/`DensityDependent`, `Deterministic`/`Stochastic*`, `DirectIteration`/`EigenAnalysis`
+
+## Vignettes
+
+- [`01_spc_analysis_toolkit`](vignettes/01_spc_analysis_toolkit/01_spc_analysis_toolkit.md) — dispatch uniformity across IPM, MPM, and raw matrices; transient bounds; deterministic, exact, and SNA LTRE; state domains and coarsening/stratification.
 
 ## Installation
 
